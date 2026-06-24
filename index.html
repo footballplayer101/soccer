@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>풋살 팀 메이커</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="app">
+      <section class="topbar">
+        <div class="title-block">
+          <p class="eyebrow">Weekly Futsal</p>
+          <h1>풋살 팀 메이커</h1>
+          <p class="subtitle">참석자만 체크하면 오늘 경기 팀을 바로 나눕니다.</p>
+        </div>
+        <div class="summary">
+          <span id="selectedCount">0명 참석</span>
+          <span id="teamRule">10~12명 A/B · 13명 이상 A/B/C</span>
+          <span id="totalCount">전체 0명</span>
+        </div>
+      </section>
+
+      <section class="controls">
+        <div class="control-group">
+          <button id="selectAllBtn" type="button">전체 선택</button>
+          <button id="clearBtn" type="button">선택 해제</button>
+          <button id="sampleBtn" type="button">15명 예시 선택</button>
+        </div>
+        <button id="makeTeamsBtn" class="primary" type="button">팀 자동 편성</button>
+      </section>
+
+      <section class="layout">
+        <section class="panel">
+          <div class="panel-head">
+            <h2>참석자 선택</h2>
+            <p>12명까지는 A/B, 13명부터는 A/B/C로 나눕니다.</p>
+          </div>
+          <div id="playerList" class="player-list"></div>
+
+          <div class="mercenary-box">
+            <div class="panel-head compact">
+              <h2>용병 추가</h2>
+              <p>실력과 체력을 모르면 기본값 3으로 계산합니다.</p>
+            </div>
+            <form id="mercenaryForm" class="mercenary-form">
+              <input id="mercenaryName" type="text" placeholder="용병 이름" />
+              <select id="mercenaryTendency" aria-label="용병 성향">
+                <option value="중립적">중립적</option>
+                <option value="공격적">공격적</option>
+                <option value="수비적">수비적</option>
+              </select>
+              <button type="submit">추가</button>
+            </form>
+            <div id="mercenaryList" class="mercenary-list"></div>
+          </div>
+        </section>
+
+        <section class="panel result-panel">
+          <div class="panel-head">
+            <h2>팀 결과</h2>
+            <p id="resultHint">참석자를 선택한 뒤 팀을 짜보세요.</p>
+          </div>
+          <div id="balanceScore" class="balance-score hidden"></div>
+          <div id="teams" class="teams"></div>
+        </section>
+      </section>
+    </main>
+
+    <script src="app.js"></script>
+  </body>
+</html>
