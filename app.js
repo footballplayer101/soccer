@@ -4,9 +4,11 @@ const MAX_EXACT_SEARCH_PLAYERS = 12;
 const CANDIDATE_POOL_SIZE = 40;
 const RECENT_HISTORY_LIMIT = 3;
 const RECENT_PAIR_PENALTY = 18;
+const ADMIN_PASSWORD = "ginadmin123";
 const PLAYERS_STORAGE_KEY = "futsal-team-maker-players";
 const HISTORY_STORAGE_KEY = "futsal-team-maker-history";
 const ATTENDANCE_STORAGE_KEY = "futsal-team-maker-attendance";
+const ADMIN_MODE_STORAGE_KEY = "futsal-team-maker-admin-mode";
 
 const initialPlayers = [
   { name: "강윤환", tendency: "중립적", skill: 4, stamina: 3 },
@@ -56,9 +58,15 @@ const mercenaryTendency = document.querySelector("#mercenaryTendency");
 const mercenarySkill = document.querySelector("#mercenarySkill");
 const mercenaryStamina = document.querySelector("#mercenaryStamina");
 const mercenaryList = document.querySelector("#mercenaryList");
+const unvotedList = document.querySelector("#unvotedList");
 const selectedCount = document.querySelector("#selectedCount");
 const teamRule = document.querySelector("#teamRule");
 const totalCount = document.querySelector("#totalCount");
+const modeBadge = document.querySelector("#modeBadge");
+const adminLoginForm = document.querySelector("#adminLoginForm");
+const adminPassword = document.querySelector("#adminPassword");
+const adminLogoutBtn = document.querySelector("#adminLogoutBtn");
+const adminLoginMessage = document.querySelector("#adminLoginMessage");
 const makeTeamsBtn = document.querySelector("#makeTeamsBtn");
 const selectAllBtn = document.querySelector("#selectAllBtn");
 const clearBtn = document.querySelector("#clearBtn");
@@ -81,6 +89,7 @@ let latestTeamResult = null;
 let teamHistory = loadHistory();
 let selectedSwapPlayer = null;
 let savedAttendance = loadAttendance();
+let isAdminMode = localStorage.getItem(ADMIN_MODE_STORAGE_KEY) === "true";
 
 const tendencyClass = {
   공격적: "attack",
@@ -167,6 +176,28 @@ function updateSavedRegularAttendance(oldName, newName, wasSelected) {
     savedAttendance.regularNames.push(newName);
   }
   persistAttendanceState();
+}
+
+function setAdminMode(nextValue) {
+  isAdminMode = nextValue;
+  localStorage.setItem(ADMIN_MODE_STORAGE_KEY, String(isAdminMode));
+  updateAdminModeUI();
+}
+
+function updateAdminModeUI() {
+  document.body.classList.toggle("admin-mode", isAdminMode);
+  modeBadge.textContent = isAdminMode ? "관리자 모드" : "일반 모드";
+  adminLoginForm.classList.toggle("hidden", isAdminMode);
+  adminLogoutBtn.classList.toggle("hidden", !isAdminMode);
+  adminPassword.value = "";
+
+  renderPlayers();
+  renderMercenaries();
+  renderHistory();
+  renderPlayerStats();
+  if (latestTeamResult) {
+    renderLatestTeams();
+  }
 }
 
 function normalizeTextForMatch(value) {
@@ -260,13 +291,17 @@ function renderPlayers() {
           <input type="checkbox" data-index="${index}" ${savedAttendance.regularNames.includes(player.name) ? "checked" : ""} />
           <span class="player-main">
             <span class="player-name">${escapeHtml(player.name)}</span>
-            <span class="player-meta">실력 ${player.skill} · 체력 ${player.stamina}</span>
+            <span class="player-meta">${isAdminMode ? `실력 ${player.skill} · 체력 ${player.stamina}` : "참석 체크 가능"}</span>
           </span>
-          <span class="tag ${tendencyClass[player.tendency]}">${player.tendency}</span>
-          <span class="row-actions">
-            <button class="mini-btn" type="button" data-edit-player="${index}">수정</button>
-            <button class="mini-btn danger" type="button" data-delete-player="${index}">삭제</button>
-          </span>
+          ${isAdminMode ? `<span class="tag ${tendencyClass[player.tendency]}">${player.tendency}</span>` : ""}
+          ${
+            isAdminMode
+              ? `<span class="row-actions">
+                  <button class="mini-btn" type="button" data-edit-player="${index}">수정</button>
+                  <button class="mini-btn danger" type="button" data-delete-player="${index}">삭제</button>
+                </span>`
+              : ""
+          }
         </div>
       `,
     )
@@ -274,6 +309,23 @@ function renderPlayers() {
   totalCount.textContent = `전체 ${players.length}명`;
   teamRule.textContent = "10~12명 A/B · 13명 이상 A/B/C";
   updateSelectedCount(false);
+  renderUnvotedList();
+}
+
+function renderUnvotedList() {
+  const unvoted = players.filter((player) => !savedAttendance.regularNames.includes(player.name));
+
+  if (unvoted.length === 0) {
+    unvotedList.innerHTML = `<p class="empty">모든 선수가 참석 체크되어 있습니다.</p>`;
+    return;
+  }
+
+  unvotedList.innerHTML = `
+    <p class="unvoted-summary">${unvoted.length}명</p>
+    <div class="unvoted-names">
+      ${unvoted.map((player) => `<span>${escapeHtml(player.name)}</span>`).join("")}
+    </div>
+  `;
 }
 
 function renderPlayerEditor(index) {
@@ -359,9 +411,9 @@ function renderMercenaries() {
           <input type="checkbox" data-mercenary-index="${index}" ${savedAttendance.mercenaryNames.includes(player.name) || !savedAttendance.mercenaryNames.length ? "checked" : ""} />
           <span class="player-main">
             <span class="player-name">${escapeHtml(player.name)}</span>
-            <span class="player-meta">용병 · 실력 ${player.skill} · 체력 ${player.stamina}</span>
+            <span class="player-meta">${isAdminMode ? `용병 · 실력 ${player.skill} · 체력 ${player.stamina}` : "용병"}</span>
           </span>
-          <span class="tag ${tendencyClass[player.tendency]}">${player.tendency}</span>
+          ${isAdminMode ? `<span class="tag ${tendencyClass[player.tendency]}">${player.tendency}</span>` : ""}
           <button class="remove-btn" type="button" data-remove-mercenary="${index}">삭제</button>
         </label>
       `,
@@ -386,6 +438,7 @@ function updateSelectedCount(shouldSave = true) {
   if (shouldSave) {
     saveAttendance();
   }
+  renderUnvotedList();
 }
 
 function getTargetTeamSizes(playerCount) {
@@ -590,17 +643,24 @@ function statsText(team, targetSize) {
   const substituteCount = Math.max(0, team.length - BASE_PLAYERS_PER_TEAM);
   const substituteLabel = substituteCount > 0 ? ` · 교체 ${substituteCount}명 포함` : "";
 
-  return [
+  const visibleStats = [
     `${stats.count}명 / 기준 ${targetSize}명${substituteLabel}`,
-    `실력 합 ${stats.totalSkill}`,
-    `체력 합 ${stats.totalStamina}`,
     `공격 ${stats.counts["공격적"]}`,
     `수비 ${stats.counts["수비적"]}`,
     `중립 ${stats.counts["중립적"]}`,
-  ].join(" · ");
+  ];
+
+  if (isAdminMode) {
+    visibleStats.splice(1, 0, `실력 합 ${stats.totalSkill}`, `체력 합 ${stats.totalStamina}`);
+  }
+
+  return visibleStats.join(" · ");
 }
 
 function playerMeta(player) {
+  if (!isAdminMode) {
+    return player.isMercenary ? "용병" : "";
+  }
   if (player.isMercenary) {
     return `용병 · 실력 ${player.skill} · 체력 ${player.stamina}`;
   }
@@ -625,6 +685,96 @@ function formatDefaultMemo(date = new Date()) {
 }
 
 function teamCard(title, team, targetSize, teamIndex) {
+  const starters = team.slice(0, BASE_PLAYERS_PER_TEAM);
+  const substitutes = team.slice(BASE_PLAYERS_PER_TEAM);
+  const positions = getFormationPositions(starters.length);
+  const starterItems =
+    starters.length > 0
+      ? starters
+          .map((player, playerIndex) =>
+            playerChip(player, teamIndex, playerIndex, positions[playerIndex], false),
+          )
+          .join("")
+      : `<p class="empty formation-empty">대상자가 없습니다.</p>`;
+  const substituteItems =
+    substitutes.length > 0
+      ? `
+        <div class="substitutes">
+          <strong>교체</strong>
+          <div>
+            ${substitutes
+              .map((player, index) =>
+                playerChip(player, teamIndex, index + BASE_PLAYERS_PER_TEAM, null, true),
+              )
+              .join("")}
+          </div>
+        </div>
+      `
+      : "";
+
+  return `
+    <article class="team team-${teamIndex + 1}">
+      <h3><span>${title}</span><small>${targetSize}명 구성</small></h3>
+      <div class="team-stats">${statsText(team, targetSize)}</div>
+      <div class="pitch-board">
+        <div class="pitch-lines"></div>
+        ${starterItems}
+      </div>
+      ${substituteItems}
+    </article>
+  `;
+}
+
+function getFormationPositions(count) {
+  const formations = {
+    1: [{ x: 50, y: 50 }],
+    2: [
+      { x: 50, y: 30 },
+      { x: 50, y: 70 },
+    ],
+    3: [
+      { x: 50, y: 20 },
+      { x: 30, y: 64 },
+      { x: 70, y: 64 },
+    ],
+    4: [
+      { x: 50, y: 16 },
+      { x: 27, y: 50 },
+      { x: 73, y: 50 },
+      { x: 50, y: 82 },
+    ],
+    5: [
+      { x: 50, y: 12 },
+      { x: 28, y: 40 },
+      { x: 72, y: 40 },
+      { x: 50, y: 66 },
+      { x: 50, y: 88 },
+    ],
+  };
+
+  return formations[count] || formations[5];
+}
+
+function playerChip(player, teamIndex, playerIndex, position, isSubstitute) {
+  const style = position ? `style="left:${position.x}%; top:${position.y}%"` : "";
+  const meta = playerMeta(player);
+
+  return `
+    <div
+      class="player-chip ${isSubstitute ? "sub-chip" : ""}"
+      draggable="true"
+      data-team-index="${teamIndex}"
+      data-player-index="${playerIndex}"
+      ${style}
+    >
+      <strong>${playerIndex + 1}. ${isSubstitute ? "교체 " : ""}${escapeHtml(player.name)}</strong>
+      ${meta ? `<span>${meta}</span>` : ""}
+      ${isAdminMode ? `<em>${player.tendency}</em>` : ""}
+    </div>
+  `;
+}
+
+function legacyTeamCard(title, team, targetSize, teamIndex) {
   const items =
     team.length > 0
       ? team
@@ -633,9 +783,9 @@ function teamCard(title, team, targetSize, teamIndex) {
               <li draggable="true" data-team-index="${teamIndex}" data-player-index="${playerIndex}">
                 <span>
                   <strong>${playerIndex + 1}. ${playerIndex >= BASE_PLAYERS_PER_TEAM ? "교체 " : ""}${escapeHtml(player.name)}</strong>
-                  <span class="player-meta">${playerMeta(player)}</span>
+                  ${playerMeta(player) ? `<span class="player-meta">${playerMeta(player)}</span>` : ""}
                 </span>
-                <span class="tag ${tendencyClass[player.tendency]}">${player.tendency}</span>
+                ${isAdminMode ? `<span class="tag ${tendencyClass[player.tendency]}">${player.tendency}</span>` : ""}
               </li>
             `,
           )
@@ -652,6 +802,12 @@ function teamCard(title, team, targetSize, teamIndex) {
 }
 
 function renderBalanceDetails(result) {
+  if (!isAdminMode) {
+    balanceDetails.classList.add("hidden");
+    balanceDetails.innerHTML = "";
+    return;
+  }
+
   const summaries = result.teams.map(summarize);
   const skillValues = summaries.map((summary) => summary.totalSkill);
   const staminaValues = summaries.map((summary) => summary.totalStamina);
@@ -729,7 +885,9 @@ function makeTeams() {
     )
     .join("");
 
-  balanceScore.textContent = `밸런스 점수 ${result.score}점 · 팀 구성 ${result.targetSizes.join("/")}`;
+  balanceScore.textContent = isAdminMode
+    ? `밸런스 점수 ${result.score}점 · 팀 구성 ${result.targetSizes.join("/")}`
+    : `팀 구성 ${result.targetSizes.join("/")}`;
   renderBalanceDetails(latestTeamResult);
   balanceScore.classList.remove("hidden");
   copyTeamsBtn.classList.remove("hidden");
@@ -767,7 +925,9 @@ function renderLatestTeams() {
     )
     .join("");
 
-  balanceScore.textContent = `밸런스 점수 ${scoreTeamSet(latestTeamResult.teams, latestTeamResult.targetSizes, buildRecentPairMap())}점 · 팀 구성 ${latestTeamResult.targetSizes.join("/")}`;
+  balanceScore.textContent = isAdminMode
+    ? `밸런스 점수 ${scoreTeamSet(latestTeamResult.teams, latestTeamResult.targetSizes, buildRecentPairMap())}점 · 팀 구성 ${latestTeamResult.targetSizes.join("/")}`
+    : `팀 구성 ${latestTeamResult.targetSizes.join("/")}`;
   renderBalanceDetails(latestTeamResult);
 }
 
@@ -947,7 +1107,7 @@ function historyTeamHtml(team) {
       (player, index) => `
         <li>
           <span>${index + 1}. ${index >= BASE_PLAYERS_PER_TEAM ? "교체 " : ""}${escapeHtml(player.name)}</span>
-          <small>${player.isMercenary ? "용병 · " : ""}실력 ${player.skill} · 체력 ${player.stamina}</small>
+          <small>${isAdminMode ? `${player.isMercenary ? "용병 · " : ""}실력 ${player.skill} · 체력 ${player.stamina}` : player.isMercenary ? "용병" : player.tendency}</small>
         </li>
       `,
     )
@@ -971,7 +1131,7 @@ function renderHistory() {
           <details ${index === 0 ? "open" : ""}>
             <summary>
               <strong>${escapeHtml(record.memo || record.savedAt)}</strong>
-              <span>팀 구성 ${record.targetSizes.join("/")} · 밸런스 ${record.score}점</span>
+              <span>팀 구성 ${record.targetSizes.join("/")}${isAdminMode ? ` · 밸런스 ${record.score}점` : ""}</span>
               ${record.memo ? `<small>${escapeHtml(record.savedAt)}</small>` : ""}
             </summary>
             <div class="history-teams">
@@ -1279,6 +1439,21 @@ historyList.addEventListener("click", (event) => {
   if (!button) return;
   deleteHistoryRecord(button.dataset.deleteHistory);
 });
+adminLoginForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (adminPassword.value === ADMIN_PASSWORD) {
+    adminLoginMessage.textContent = "";
+    setAdminMode(true);
+    return;
+  }
+
+  adminLoginMessage.textContent = "관리자 비밀번호가 맞지 않습니다.";
+  adminPassword.select();
+});
+adminLogoutBtn.addEventListener("click", () => {
+  adminLoginMessage.textContent = "";
+  setAdminMode(false);
+});
 selectAllBtn.addEventListener("click", () => setAllChecked(true));
 clearBtn.addEventListener("click", () => {
   setAllChecked(false);
@@ -1304,3 +1479,4 @@ renderMercenaries();
 renderHistory();
 renderPlayerStats();
 clearResult("참석자를 선택한 뒤 팀을 짜보세요.");
+updateAdminModeUI();
